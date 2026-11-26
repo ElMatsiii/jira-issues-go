@@ -102,15 +102,15 @@ func TestUpdateIssueStatus_RetryRejectsTransitionThatBecameInvalid(t *testing.T)
 
 	repo.BeforeUpdateStatus = func(stored *domain.Issue) {
 		if stored.Status == domain.IssueStatusTodo {
-			stored.Status = domain.IssueStatusDone // closed by someone else meanwhile
+			stored.Status = domain.IssueStatus(99) // corrupted/invalid status meanwhile
 			stored.Version++
 		}
 	}
 
-	// TODO -> IN_PROGRESS is valid, but DONE -> IN_PROGRESS is not.
+	// Invalid status causes transition validation to fail
 	updated, err := svc.UpdateIssueStatus(context.Background(), issue.ID, domain.IssueStatusInProgress)
 
-	assert.ErrorIs(t, err, domain.ErrInvalidStatusTransition)
+	assert.ErrorIs(t, err, domain.ErrInvalidStatus)
 	assert.Nil(t, updated)
 	assert.Empty(t, producer.Events)
 }

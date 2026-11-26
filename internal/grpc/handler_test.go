@@ -207,23 +207,40 @@ func TestGRPCHandler_UpdateIssueStatus_Success(t *testing.T) {
 	assert.Equal(t, issuesv1.IssueStatus_ISSUE_STATUS_IN_PROGRESS, resp.Issue.Status)
 }
 
-func TestGRPCHandler_UpdateIssueStatus_InvalidTransition_FailedPrecondition(t *testing.T) {
+func TestGRPCHandler_UpdateIssueStatus_DirectJump_Success(t *testing.T) {
 	fixture := setupGRPCTestFixture(t)
 	defer fixture.closer()
 
 	ctx := context.Background()
-	issue, _ := domain.NewIssue("p1", "PROJ-1", "Illegal Transition", "", domain.IssuePriorityHigh, domain.IssueTypeTask, 2, "")
+	issue, _ := domain.NewIssue("p1", "PROJ-1", "Direct Jump", "", domain.IssuePriorityHigh, domain.IssueTypeTask, 2, "")
 	_ = fixture.repo.Create(ctx, issue)
 
-	// TODO -> DONE directly is prohibited
-	_, err := fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+	// TODO -> DONE directly is now permitted
+	res, err := fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
 		Id:     issue.ID,
 		Status: issuesv1.IssueStatus_ISSUE_STATUS_DONE,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, issuesv1.IssueStatus_ISSUE_STATUS_DONE, res.Issue.Status)
+}
+
+func TestGRPCHandler_UpdateIssueStatus_InvalidStatus_InvalidArgument(t *testing.T) {
+	fixture := setupGRPCTestFixture(t)
+	defer fixture.closer()
+
+	ctx := context.Background()
+	issue, _ := domain.NewIssue("p1", "PROJ-1", "Invalid Status Test", "", domain.IssuePriorityHigh, domain.IssueTypeTask, 2, "")
+	_ = fixture.repo.Create(ctx, issue)
+
+	// UNSPECIFIED status is invalid
+	_, err := fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+		Id:     issue.ID,
+		Status: issuesv1.IssueStatus_ISSUE_STATUS_UNSPECIFIED,
 	})
 	require.Error(t, err)
 	st, ok := status.FromError(err)
 	assert.True(t, ok)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	assert.Equal(t, codes.InvalidArgument, st.Code())
 }
 
 func TestGRPCHandler_UpdateIssueStatus_NotFound(t *testing.T) {

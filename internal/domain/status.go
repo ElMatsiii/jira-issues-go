@@ -60,26 +60,9 @@ func ParseStatus(str string) Status {
 }
 
 // CanTransition determines whether a status transition is permitted in the Scrum lifecycle.
+// Any transition between valid Scrum statuses (Todo, InProgress, InReview, Done) is permitted.
 func CanTransition(from, to Status) bool {
-	if !from.IsValid() || !to.IsValid() {
-		return false
-	}
-	if from == to {
-		return true
-	}
-
-	switch from {
-	case StatusTodo:
-		return to == StatusInProgress
-	case StatusInProgress:
-		return to == StatusInReview || to == StatusTodo
-	case StatusInReview:
-		return to == StatusDone || to == StatusInProgress
-	case StatusDone:
-		return to == StatusTodo
-	default:
-		return false
-	}
+	return from.IsValid() && to.IsValid()
 }
 
 // ValidateStatusTransition verifies if transitioning from current to next status is permitted.

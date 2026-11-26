@@ -195,26 +195,28 @@ func TestIssue_CanTransitionTo(t *testing.T) {
 		// Same status
 		{domain.IssueStatusTodo, domain.IssueStatusTodo, true},
 		{domain.IssueStatusInProgress, domain.IssueStatusInProgress, true},
+		{domain.IssueStatusInReview, domain.IssueStatusInReview, true},
+		{domain.IssueStatusDone, domain.IssueStatusDone, true},
 
-		// TODO transitions
+		// TODO transitions (all valid directions permitted)
 		{domain.IssueStatusTodo, domain.IssueStatusInProgress, true},
-		{domain.IssueStatusTodo, domain.IssueStatusInReview, false},
-		{domain.IssueStatusTodo, domain.IssueStatusDone, false},
+		{domain.IssueStatusTodo, domain.IssueStatusInReview, true},
+		{domain.IssueStatusTodo, domain.IssueStatusDone, true},
 
-		// IN_PROGRESS transitions
+		// IN_PROGRESS transitions (all valid directions permitted)
 		{domain.IssueStatusInProgress, domain.IssueStatusInReview, true},
 		{domain.IssueStatusInProgress, domain.IssueStatusTodo, true},
-		{domain.IssueStatusInProgress, domain.IssueStatusDone, false},
+		{domain.IssueStatusInProgress, domain.IssueStatusDone, true},
 
-		// IN_REVIEW transitions
+		// IN_REVIEW transitions (all valid directions permitted)
 		{domain.IssueStatusInReview, domain.IssueStatusDone, true},
 		{domain.IssueStatusInReview, domain.IssueStatusInProgress, true},
-		{domain.IssueStatusInReview, domain.IssueStatusTodo, false},
+		{domain.IssueStatusInReview, domain.IssueStatusTodo, true},
 
-		// DONE transitions
+		// DONE transitions (all valid directions permitted)
 		{domain.IssueStatusDone, domain.IssueStatusTodo, true}, // Reopened
-		{domain.IssueStatusDone, domain.IssueStatusInProgress, false},
-		{domain.IssueStatusDone, domain.IssueStatusInReview, false},
+		{domain.IssueStatusDone, domain.IssueStatusInProgress, true},
+		{domain.IssueStatusDone, domain.IssueStatusInReview, true},
 
 		// Invalid zero and out-of-range statuses
 		{domain.IssueStatusTodo, domain.IssueStatus(0), false},
@@ -246,7 +248,7 @@ func TestIssue_TransitionTo(t *testing.T) {
 	require.NoError(t, err)
 	initialUpdated := issue.UpdatedAt
 
-	// Valid transition
+	// Valid forward transition: TODO -> IN_PROGRESS
 	time.Sleep(2 * time.Millisecond)
 	err = issue.TransitionTo(domain.IssueStatusInProgress)
 	assert.NoError(t, err)
@@ -254,10 +256,17 @@ func TestIssue_TransitionTo(t *testing.T) {
 	assert.True(t, issue.UpdatedAt.After(initialUpdated))
 	assert.Equal(t, 2, issue.Version)
 
-	// Invalid transition
+	// Valid direct jump: IN_PROGRESS -> DONE
 	err = issue.TransitionTo(domain.IssueStatusDone)
-	assert.ErrorIs(t, err, domain.ErrInvalidStatusTransition)
-	assert.Equal(t, domain.IssueStatusInProgress, issue.Status) // preserved
+	assert.NoError(t, err)
+	assert.Equal(t, domain.IssueStatusDone, issue.Status)
+	assert.Equal(t, 3, issue.Version)
+
+	// Valid backward transition: DONE -> TODO
+	err = issue.TransitionTo(domain.IssueStatusTodo)
+	assert.NoError(t, err)
+	assert.Equal(t, domain.IssueStatusTodo, issue.Status)
+	assert.Equal(t, 4, issue.Version)
 
 	// Out of bounds status
 	err = issue.TransitionTo(domain.IssueStatus(99))
@@ -423,7 +432,13 @@ func TestValidateStatusTransition_OutOfRangeStatuses(t *testing.T) {
 	err = domain.ValidateStatusTransition(domain.StatusDone, domain.StatusTodo)
 	assert.NoError(t, err)
 
-	// Invalid Scrum transition within range
+	// Valid jumps and backward transitions
 	err = domain.ValidateStatusTransition(domain.StatusTodo, domain.StatusDone)
-	assert.ErrorIs(t, err, domain.ErrInvalidStatusTransition)
+	assert.NoError(t, err)
+
+	err = domain.ValidateStatusTransition(domain.StatusDone, domain.StatusInProgress)
+	assert.NoError(t, err)
+
+	err = domain.ValidateStatusTransition(domain.StatusInReview, domain.StatusTodo)
+	assert.NoError(t, err)
 }

@@ -185,20 +185,38 @@ func TestIssueService_UpdateIssueStatus_Success(t *testing.T) {
 	assert.Equal(t, "TODO", *event.Payload.PreviousStatus)
 }
 
-func TestIssueService_UpdateIssueStatus_InvalidTransition(t *testing.T) {
+func TestIssueService_UpdateIssueStatus_InvalidStatus(t *testing.T) {
 	repo := service.NewMockIssueRepository()
 	producer := service.NewMockEventProducer()
 	svc := service.NewIssueService(repo, producer)
 
 	ctx := context.Background()
-	issue, _ := domain.NewIssue("p1", "PROJ-1", "Invalid Jump", "", domain.IssuePriorityHigh, domain.IssueTypeStory, 5, "")
+	issue, _ := domain.NewIssue("p1", "PROJ-1", "Invalid Status", "", domain.IssuePriorityHigh, domain.IssueTypeStory, 5, "")
 	_ = repo.Create(ctx, issue)
 
-	// TODO -> DONE is invalid
-	updated, err := svc.UpdateIssueStatus(ctx, issue.ID, domain.IssueStatusDone)
-	assert.ErrorIs(t, err, domain.ErrInvalidStatusTransition)
+	// Out of bounds status 99 is invalid
+	updated, err := svc.UpdateIssueStatus(ctx, issue.ID, domain.IssueStatus(99))
+	assert.ErrorIs(t, err, domain.ErrInvalidStatus)
 	assert.Nil(t, updated)
 	assert.Empty(t, producer.Events)
+}
+
+func TestIssueService_UpdateIssueStatus_BackwardTransition_Success(t *testing.T) {
+	repo := service.NewMockIssueRepository()
+	producer := service.NewMockEventProducer()
+	svc := service.NewIssueService(repo, producer)
+
+	ctx := context.Background()
+	issue, _ := domain.NewIssue("p1", "PROJ-1", "Move Back", "", domain.IssuePriorityHigh, domain.IssueTypeStory, 5, "")
+	issue.Status = domain.IssueStatusDone
+	_ = repo.Create(ctx, issue)
+
+	// DONE -> IN_PROGRESS is allowed and records previousStatus
+	updated, err := svc.UpdateIssueStatus(ctx, issue.ID, domain.IssueStatusInProgress)
+	require.NoError(t, err)
+	assert.Equal(t, domain.IssueStatusInProgress, updated.Status)
+	require.Len(t, producer.Events, 1)
+	assert.Equal(t, "DONE", *producer.Events[0].Payload.PreviousStatus)
 }
 
 func TestIssueService_UpdateIssueStatus_NotFound(t *testing.T) {
