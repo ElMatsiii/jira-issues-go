@@ -546,73 +546,60 @@ func TestGRPCHandler_UpdateIssueStatus_LifecycleMatrix(t *testing.T) {
 	require.NoError(t, err)
 	issueID := created.Issue.Id
 
-	// Invalid: TODO -> DONE directly
+	// Universal transition: TODO -> DONE directly is allowed
 	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
 		Id:     issueID,
 		Status: issuesv1.IssueStatus_ISSUE_STATUS_DONE,
 	})
-	require.Error(t, err)
-	st, ok := status.FromError(err)
-	require.True(t, ok)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	require.NoError(t, err)
 
-	// Invalid: TODO -> IN_REVIEW directly
-	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
-		Id:     issueID,
-		Status: issuesv1.IssueStatus_ISSUE_STATUS_IN_REVIEW,
-	})
-	require.Error(t, err)
-	st, ok = status.FromError(err)
-	require.True(t, ok)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
-
-	// Valid: TODO -> IN_PROGRESS
+	// Universal transition: DONE -> IN_PROGRESS directly is allowed
 	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
 		Id:     issueID,
 		Status: issuesv1.IssueStatus_ISSUE_STATUS_IN_PROGRESS,
 	})
 	require.NoError(t, err)
 
-	// Invalid: IN_PROGRESS -> DONE directly
-	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
-		Id:     issueID,
-		Status: issuesv1.IssueStatus_ISSUE_STATUS_DONE,
-	})
-	require.Error(t, err)
-	st, ok = status.FromError(err)
-	require.True(t, ok)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
-
-	// Valid: IN_PROGRESS -> IN_REVIEW
-	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
-		Id:     issueID,
-		Status: issuesv1.IssueStatus_ISSUE_STATUS_IN_REVIEW,
-	})
-	require.NoError(t, err)
-
-	// Valid: IN_REVIEW -> DONE
-	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
-		Id:     issueID,
-		Status: issuesv1.IssueStatus_ISSUE_STATUS_DONE,
-	})
-	require.NoError(t, err)
-
-	// Invalid: DONE -> IN_PROGRESS directly
-	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
-		Id:     issueID,
-		Status: issuesv1.IssueStatus_ISSUE_STATUS_IN_PROGRESS,
-	})
-	require.Error(t, err)
-	st, ok = status.FromError(err)
-	require.True(t, ok)
-	assert.Equal(t, codes.FailedPrecondition, st.Code())
-
-	// Valid: DONE -> TODO (reopen)
+	// Universal transition: IN_PROGRESS -> TODO directly is allowed
 	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
 		Id:     issueID,
 		Status: issuesv1.IssueStatus_ISSUE_STATUS_TODO,
 	})
 	require.NoError(t, err)
+
+	// Universal transition: TODO -> IN_REVIEW directly is allowed
+	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+		Id:     issueID,
+		Status: issuesv1.IssueStatus_ISSUE_STATUS_IN_REVIEW,
+	})
+	require.NoError(t, err)
+
+	// Universal transition: IN_REVIEW -> DONE is allowed
+	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+		Id:     issueID,
+		Status: issuesv1.IssueStatus_ISSUE_STATUS_DONE,
+	})
+	require.NoError(t, err)
+
+	// Invalid status: unspecified status returns InvalidArgument
+	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+		Id:     issueID,
+		Status: issuesv1.IssueStatus_ISSUE_STATUS_UNSPECIFIED,
+	})
+	require.Error(t, err)
+	st, ok := status.FromError(err)
+	require.True(t, ok)
+	assert.Equal(t, codes.InvalidArgument, st.Code())
+
+	// Invalid status: unknown status enum returns InvalidArgument
+	_, err = fixture.client.UpdateIssueStatus(ctx, &issuesv1.UpdateIssueStatusRequest{
+		Id:     issueID,
+		Status: issuesv1.IssueStatus(99),
+	})
+	require.Error(t, err)
+	st, ok = status.FromError(err)
+	require.True(t, ok)
+	assert.Equal(t, codes.InvalidArgument, st.Code())
 }
 
 func TestGRPCHandler_BatchUpdateIssueSprint_UnexpectedRepoError_Internal(t *testing.T) {
